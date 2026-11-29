@@ -1,13 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
  * Purpose: TransactionResult reports what happened (or would happen) when a
- *          deposit, withdrawal, or interest posting is attempted: whether it
- *          is allowed, a message for the user, and any fee or penalty with
- *          its name.
+ *          deposit, withdrawal, month-end, or other account action is
+ *          attempted: whether it is allowed, a message for the user, and any
+ *          fee or penalty with its name.
  */
 
 namespace BankManager.Models
@@ -19,7 +19,10 @@ namespace BankManager.Models
         public decimal FeeCharged { get; }
         public string FeeName { get; }
 
-        public TransactionResult(bool success, string message, decimal feeCharged = 0m, string feeName = "")
+        // CONSTRUCTOR + ACCESS: private. Outside code can't build a result
+        // directly; it has to use Ok() or Fail(), which keeps every result
+        // consistent (a failure never carries a fee).
+        private TransactionResult(bool success, string message, decimal feeCharged, string feeName)
         {
             Success = success;
             Message = message;
@@ -31,6 +34,6 @@ namespace BankManager.Models
             => new TransactionResult(true, message, fee, feeName);
 
         public static TransactionResult Fail(string message)
-            => new TransactionResult(false, message);
+            => new TransactionResult(false, message, 0m, string.Empty);
     }
 }

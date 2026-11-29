@@ -1,8 +1,8 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
  * Purpose: IInterestBearing is the contract for accounts that earn interest.
  *          Only some account types earn interest (Savings and CD do, Checking

@@ -1,13 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
  * Purpose: Bank is the top-level container for the application. It is
- *          composed of Customers, which are in turn composed of an Address
- *          and Accounts. In Week 4 this class is where the SQLite storage
- *          will plug in.
+ *          composed of Customers, hands out new customer IDs and account
+ *          numbers, and finds customers by ID. In Week 4 the SQLite
+ *          repository will build the Bank from the database.
  */
 
 namespace BankManager.Models
@@ -16,23 +16,77 @@ namespace BankManager.Models
     {
         public string Name { get; }
 
-        // COMPOSITION: a Bank "has" Customers
+        // COMPOSITION + ACCESS: a Bank "has" Customers. The list is private;
+        // new customers come in through the constructor or AddNewCustomer().
         private readonly List<Customer> _customers = new List<Customer>();
         public IReadOnlyList<Customer> Customers => _customers;
 
+        // CONSTRUCTOR 1: an empty bank
         public Bank(string name)
         {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("A bank name is required.", nameof(name));
+            }
             Name = name;
         }
 
-        public void AddCustomer(Customer customer)
+        // CONSTRUCTOR 2: a bank that starts with existing customers (sample
+        // data now, the database in Week 4). Chains to constructor 1.
+        public Bank(string name, IEnumerable<Customer> existingCustomers)
+            : this(name)
         {
-            _customers.Add(customer);
+            foreach (Customer customer in existingCustomers)
+            {
+                AddCustomer(customer);
+            }
+        }
+
+        // Creates a customer with the next free ID and adds it to the bank
+        public Customer AddNewCustomer(string firstName, string lastName, string phone, string email, Address address)
+        {
+            int nextId = _customers.Count == 0 ? 101 : _customers.Max(c => c.CustomerId) + 1;
+            Customer customer = new Customer(nextId, firstName, lastName, phone, email, address);
+            AddCustomer(customer);
+            return customer;
         }
 
         public Customer? FindCustomer(int customerId)
         {
             return _customers.FirstOrDefault(c => c.CustomerId == customerId);
+        }
+
+        // Next unused account number for a prefix, e.g. CHK-100513.
+        // Each account type has its own number series.
+        public string NextAccountNumber(string prefix)
+        {
+            int seriesStart = prefix switch
+            {
+                CheckingAccount.NumberPrefix => 100000,
+                SavingsAccount.NumberPrefix => 200000,
+                CertificateOfDeposit.NumberPrefix => 300000,
+                _ => throw new ArgumentException($"Unknown account prefix {prefix}.")
+            };
+
+            int highest = _customers
+                .SelectMany(c => c.Accounts)
+                .Select(a => a.AccountNumber)
+                .Where(n => n.StartsWith(prefix + "-"))
+                .Select(n => int.Parse(n.Substring(prefix.Length + 1)))
+                .DefaultIfEmpty(seriesStart)
+                .Max();
+
+            return $"{prefix}-{highest + 1}";
+        }
+
+        // ACCESS: private. Callers can't add a customer with a duplicate ID.
+        private void AddCustomer(Customer customer)
+        {
+            if (FindCustomer(customer.CustomerId) != null)
+            {
+                throw new InvalidOperationException($"Customer ID {customer.CustomerId} already exists.");
+            }
+            _customers.Add(customer);
         }
     }
 }

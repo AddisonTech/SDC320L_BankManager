@@ -1,14 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
- * Purpose: CertificateOfDeposit is a DERIVED CLASS of Account and implements
- *          the IInterestBearing interface. It locks the balance for a fixed
- *          term at a fixed rate. Withdrawing before the maturity date costs
- *          an early-withdrawal penalty of three months' interest on the
- *          amount withdrawn.
+ * Purpose: CertificateOfDeposit is a concrete class derived from the abstract
+ *          Account class, and it implements IInterestBearing. It locks the
+ *          balance for a fixed term at a fixed rate. Withdrawing or closing
+ *          before maturity costs three months' interest on the amount taken.
  */
 
 using BankManager.Interfaces;
@@ -19,7 +18,30 @@ namespace BankManager.Models
     // INTERFACE: CertificateOfDeposit implements IInterestBearing
     public class CertificateOfDeposit : Account, IInterestBearing
     {
+        public const string NumberPrefix = "CD";
+        public const decimal MinimumOpeningDeposit = 1000m;
         public const int PenaltyMonths = 3;
+
+        // ACCESS: private. The rate sheet is internal to this class; the UI
+        // reads it through the public AvailableTerms and RateForTerm members.
+        private static readonly Dictionary<int, decimal> RateSheet = new Dictionary<int, decimal>
+        {
+            { 6, 0.0440m },
+            { 12, 0.0480m },
+            { 18, 0.0450m },
+            { 24, 0.0465m },
+        };
+
+        public static IReadOnlyList<int> AvailableTerms => RateSheet.Keys.ToList();
+
+        public static decimal RateForTerm(int termMonths)
+        {
+            if (!RateSheet.TryGetValue(termMonths, out decimal rate))
+            {
+                throw new ArgumentException($"{termMonths} months is not an available CD term.");
+            }
+            return rate;
+        }
 
         public decimal InterestRate { get; }
         public int TermMonths { get; }
@@ -27,16 +49,27 @@ namespace BankManager.Models
         public DateTime MaturityDate => DateOpened.AddMonths(TermMonths);
         public bool IsMatured => DateTime.Today >= MaturityDate;
 
-        // INHERITANCE: ": base(...)" passes the shared fields up to Account's constructor
-        public CertificateOfDeposit(string accountNumber, decimal openingBalance, DateTime dateOpened,
+        // CONSTRUCTOR 1 (full): every value. Used when loading an existing CD.
+        public CertificateOfDeposit(string accountNumber, decimal balance, DateTime dateOpened,
                                     decimal interestRate, int termMonths)
-            : base(accountNumber, openingBalance, dateOpened)
+            : base(accountNumber, balance, dateOpened)
         {
             InterestRate = interestRate;
             TermMonths = termMonths;
         }
 
-        // INHERITANCE: overrides the base class member
+        // CONSTRUCTOR 2 (new CD): only the number, deposit, and term. The
+        // rate comes from the rate sheet and the open date is today.
+        public CertificateOfDeposit(string accountNumber, decimal openingDeposit, int termMonths)
+            : this(accountNumber, openingDeposit, DateTime.Today, RateForTerm(termMonths), termMonths)
+        {
+            if (openingDeposit < MinimumOpeningDeposit)
+            {
+                throw new ArgumentException($"A CD requires an opening deposit of at least {Money(MinimumOpeningDeposit)}.");
+            }
+        }
+
+        // ABSTRACTION: implements the abstract members from Account
         public override string AccountType => "CD";
 
         public override string GetFeatureSummary()
@@ -45,8 +78,13 @@ namespace BankManager.Models
             return $"{TermMonths}-mo term at {InterestRate.ToString("P2", Usd)}, {maturity}";
         }
 
-        // POLYMORPHISM: the CD's withdrawal rules. Before maturity it adds an
-        // early-withdrawal penalty; after maturity it uses the base rule.
+        // ABSTRACTION: a CD's month-end adds a month of interest to the CD
+        public override TransactionResult ProcessMonthEnd()
+        {
+            return PostMonthlyInterest();
+        }
+
+        // POLYMORPHISM: before maturity a withdrawal adds a penalty
         public override TransactionResult ValidateWithdrawal(decimal amount)
         {
             if (IsMatured)
@@ -71,6 +109,12 @@ namespace BankManager.Models
                 penalty, "early-withdrawal penalty");
         }
 
+        // POLYMORPHISM: closing early pays out the balance minus the penalty
+        public override decimal GetClosingPayout()
+        {
+            return Balance - EarlyWithdrawalPenalty(Balance);
+        }
+
         // INTERFACE: IInterestBearing members
         public decimal CalculateMonthlyInterest()
         {
@@ -80,10 +124,11 @@ namespace BankManager.Models
         public TransactionResult PostMonthlyInterest()
         {
             decimal interest = CalculateMonthlyInterest();
-            Balance += interest;
-            return TransactionResult.Ok($"Posted {Money(interest)} interest to {AccountNumber}.");
+            Credit(interest);
+            return TransactionResult.Ok($"Posted {Money(interest)} interest. New balance: {FormattedBalance}");
         }
 
+        // ACCESS: private. Only this class's rules use the penalty math.
         private decimal EarlyWithdrawalPenalty(decimal amount)
         {
             return IsMatured ? 0m : Math.Round(amount * InterestRate * PenaltyMonths / 12m, 2);

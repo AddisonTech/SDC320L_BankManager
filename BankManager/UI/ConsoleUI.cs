@@ -1,13 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
  * Purpose: ConsoleUI handles every fixed message the user sees: the
  *          project header, the welcome and instructions, the main menu,
  *          and status messages. Keeping it in one class means the screens
- *          look the same everywhere and the final project can reuse it.
+ *          look the same everywhere.
  */
 
 namespace BankManager.UI
@@ -19,7 +19,7 @@ namespace BankManager.UI
         public static void ShowHeader()
         {
             Line('=');
-            Center("SDC320L COURSE PROJECT  |  WEEK 2  |  Software Design, Interfaces, and Polymorphism");
+            Center("SDC320L COURSE PROJECT  |  WEEK 3  |  Abstraction, Constructors, and Access Specifiers");
             Center("Cedar Ledger Bank Account Manager");
             Center("Developed by Addison Smith (addsmi1720)");
             Line('=');
@@ -33,10 +33,10 @@ namespace BankManager.UI
             Console.WriteLine();
             Console.WriteLine("  How it works:");
             Console.WriteLine("    - Pick an option from the menu by typing its number and pressing Enter.");
-            Console.WriteLine("    - Deposits and withdrawals ask you to pick a customer, then an account.");
-            Console.WriteLine("    - Each account type follows its own withdrawal rules, and you will see");
-            Console.WriteLine("      any fee or penalty before you confirm.");
-            Console.WriteLine("    - Press Enter on a blank prompt to cancel and return to the menu.");
+            Console.WriteLine("    - Most screens ask you to pick a customer by ID, then an account by number.");
+            Console.WriteLine("    - You will see any fee, penalty, or payout before you confirm with Y.");
+            Console.WriteLine("    - When updating a customer, press Enter to keep the value in [brackets].");
+            Console.WriteLine("    - Anywhere else, press Enter on a blank prompt to cancel.");
             Console.WriteLine("    - Type Q (or Quit / Exit) at the menu to close the application.");
             Console.WriteLine();
         }
@@ -53,7 +53,12 @@ namespace BankManager.UI
             Console.WriteLine("    TRANSACTIONS");
             Console.WriteLine("    [4]  Make a deposit");
             Console.WriteLine("    [5]  Make a withdrawal");
-            Console.WriteLine("    [6]  Month-end interest preview");
+            Console.WriteLine("    [6]  Month-end interest and processing");
+            Console.WriteLine("    CUSTOMERS AND ACCOUNTS");
+            Console.WriteLine("    [7]  Add a new customer");
+            Console.WriteLine("    [8]  Update customer information");
+            Console.WriteLine("    [9]  Open a new account");
+            Console.WriteLine("    [10] Close an account");
             Console.WriteLine();
             Console.WriteLine("    [Q]  Quit");
             Line('-');
@@ -111,6 +116,7 @@ namespace BankManager.UI
             Console.WriteLine(new string(c, Width));
         }
 
+        // ACCESS: private helpers, only used inside this class
         private static void Center(string text)
         {
             int pad = Math.Max(0, (Width - text.Length) / 2);

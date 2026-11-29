@@ -1,13 +1,12 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
- * Purpose: CheckingAccount is a DERIVED CLASS of Account. It adds an
- *          overdraft limit and a monthly fee that is waived above a
- *          minimum balance. Withdrawals may take the balance below zero, down
- *          to the overdraft limit, with a fee for each overdraft.
+ * Purpose: CheckingAccount is a concrete class derived from the abstract
+ *          Account class. It adds an overdraft limit, an overdraft fee, and
+ *          a monthly fee that is waived above a minimum balance.
  */
 
 namespace BankManager.Models
@@ -15,36 +14,74 @@ namespace BankManager.Models
     // INHERITANCE: CheckingAccount "is an" Account
     public class CheckingAccount : Account
     {
+        // ACCESS: public constants because the UI shows them to the user
+        public const string NumberPrefix = "CHK";
+        public const decimal MinimumOpeningDeposit = 25m;
         public const decimal OverdraftFee = 35m;
 
+        // ACCESS: private constants. The standard terms for a new account
+        // are only used inside this class.
+        private const decimal StandardOverdraftLimit = 500m;
+        private const decimal StandardMonthlyFee = 12m;
+        private const decimal StandardFeeWaiverBalance = 1500m;
+
+        // ACCESS: public read-only. Terms are set once by the constructor.
         public decimal OverdraftLimit { get; }
         public decimal MonthlyFee { get; }
         public decimal FeeWaiverBalance { get; }
 
-        // INHERITANCE: ": base(...)" passes the shared fields up to Account's constructor
-        public CheckingAccount(string accountNumber, decimal openingBalance, DateTime dateOpened,
+        // CONSTRUCTOR 1 (full): sets every value. Used when an existing
+        // account is loaded (sample data now, the database in Week 4).
+        // ": base(...)" passes the shared values up to Account's constructor.
+        public CheckingAccount(string accountNumber, decimal balance, DateTime dateOpened,
                                decimal overdraftLimit, decimal monthlyFee, decimal feeWaiverBalance)
-            : base(accountNumber, openingBalance, dateOpened)
+            : base(accountNumber, balance, dateOpened)
         {
             OverdraftLimit = overdraftLimit;
             MonthlyFee = monthlyFee;
             FeeWaiverBalance = feeWaiverBalance;
         }
 
-        // INHERITANCE: overrides the base class member
+        // CONSTRUCTOR 2 (new account): only needs a number and the opening
+        // deposit. ": this(...)" chains to constructor 1 with today's date
+        // and the bank's standard checking terms, so the setup code lives in
+        // one place.
+        public CheckingAccount(string accountNumber, decimal openingDeposit)
+            : this(accountNumber, openingDeposit, DateTime.Today,
+                   StandardOverdraftLimit, StandardMonthlyFee, StandardFeeWaiverBalance)
+        {
+            if (openingDeposit < MinimumOpeningDeposit)
+            {
+                throw new ArgumentException($"Checking requires an opening deposit of at least {Money(MinimumOpeningDeposit)}.");
+            }
+        }
+
+        // ABSTRACTION: implements the abstract members from Account
         public override string AccountType => "Checking";
 
         public override string GetFeatureSummary()
         {
             string fee = Balance >= FeeWaiverBalance
                 ? "fee waived"
-                : $"{MonthlyFee.ToString("C", Usd)}/mo fee";
+                : $"{Money(MonthlyFee)}/mo fee";
             return $"Overdraft {OverdraftLimit.ToString("C0", Usd)}, {fee}";
         }
 
-        // POLYMORPHISM: Checking's withdrawal rules. Unlike the base rule, the
-        // balance may go negative down to the overdraft limit, with an
-        // overdraft fee charged when that happens.
+        // ABSTRACTION: Checking's month-end charges the monthly fee unless the
+        // balance is at or above the waiver amount.
+        public override TransactionResult ProcessMonthEnd()
+        {
+            if (Balance >= FeeWaiverBalance)
+            {
+                return TransactionResult.Ok($"Monthly fee waived (balance at or above {Money(FeeWaiverBalance)}).");
+            }
+
+            Debit(MonthlyFee);
+            return TransactionResult.Ok($"Charged {Money(MonthlyFee)} monthly fee. New balance: {FormattedBalance}", MonthlyFee, "monthly fee");
+        }
+
+        // POLYMORPHISM: Checking's withdrawal rules. The balance may go
+        // negative down to the overdraft limit, with an overdraft fee.
         public override TransactionResult ValidateWithdrawal(decimal amount)
         {
             if (amount <= 0)
@@ -68,7 +105,7 @@ namespace BankManager.Models
                 OverdraftFee, "overdraft fee");
         }
 
-        // Largest withdrawal allowed, accounting for the overdraft fee
+        // ACCESS: private. Only this class's own withdrawal rule needs it.
         private decimal MaxWithdrawal()
         {
             decimal withoutFee = Math.Max(0m, Balance);

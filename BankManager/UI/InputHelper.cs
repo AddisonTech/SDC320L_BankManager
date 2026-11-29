@@ -1,13 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/22/2026
+ * Date:    11/29/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 2
+ * Project: Cedar Ledger Bank Account Manager - Week 3
  *
  * Purpose: InputHelper reads and validates everything the user types. It
  *          keeps asking until it gets a usable value, so the rest of the
- *          program never has to deal with bad input. Blank input on the
- *          number and amount prompts means "cancel."
+ *          program never has to deal with bad input. Blank input cancels,
+ *          except on update prompts, where it keeps the current value.
  */
 
 using System.Globalization;
@@ -16,6 +16,7 @@ namespace BankManager.UI
 {
     public static class InputHelper
     {
+        // ACCESS: private. Only this class needs the quit words and culture.
         private static readonly string[] QuitWords = { "Q", "QUIT", "EXIT" };
         private static readonly CultureInfo Usd = CultureInfo.GetCultureInfo("en-US");
 
@@ -25,7 +26,7 @@ namespace BankManager.UI
             while (true)
             {
                 Console.Write($"  {prompt}: ");
-                string input = (Console.ReadLine() ?? string.Empty).Trim().ToUpperInvariant();
+                string input = ReadTrimmed().ToUpperInvariant();
 
                 if (QuitWords.Contains(input))
                 {
@@ -37,7 +38,7 @@ namespace BankManager.UI
                     return input;
                 }
 
-                ConsoleUI.ShowError($"\"{input}\" is not an option. Choose {string.Join(", ", validChoices)}, or Q to quit.");
+                ConsoleUI.ShowError($"\"{input}\" is not an option. Choose {validChoices.First()}-{validChoices.Last()}, or Q to quit.");
             }
         }
 
@@ -47,7 +48,7 @@ namespace BankManager.UI
             while (true)
             {
                 Console.Write($"  {prompt} (or press Enter to cancel): ");
-                string input = (Console.ReadLine() ?? string.Empty).Trim();
+                string input = ReadTrimmed();
 
                 if (input.Length == 0)
                 {
@@ -85,7 +86,7 @@ namespace BankManager.UI
             while (true)
             {
                 Console.Write($"  {prompt} (or press Enter to cancel): $");
-                string input = (Console.ReadLine() ?? string.Empty).Trim().TrimStart('$').Replace(",", "");
+                string input = ReadTrimmed().TrimStart('$').Replace(",", "");
 
                 if (input.Length == 0)
                 {
@@ -111,13 +112,42 @@ namespace BankManager.UI
             }
         }
 
+        // Reads text checked by one of the Validators methods.
+        // New entry (no current value): blank input cancels and returns null.
+        // Update (current value given): the current value shows in brackets
+        // and blank input keeps it.
+        public static string? ReadText(string prompt, Func<string, string?> validate, string errorMessage, string? currentValue = null)
+        {
+            while (true)
+            {
+                string label = currentValue == null
+                    ? $"{prompt} (or press Enter to cancel)"
+                    : $"{prompt} [{currentValue}]";
+                Console.Write($"  {label}: ");
+                string input = ReadTrimmed();
+
+                if (input.Length == 0)
+                {
+                    return currentValue;
+                }
+
+                string? value = validate(input);
+                if (value != null)
+                {
+                    return value;
+                }
+
+                ConsoleUI.ShowError(errorMessage);
+            }
+        }
+
         // Y/N confirmation. Keeps asking until it gets a Y or an N.
         public static bool ReadYesNo(string prompt)
         {
             while (true)
             {
                 Console.Write($"  {prompt} (Y/N): ");
-                string input = (Console.ReadLine() ?? string.Empty).Trim().ToUpperInvariant();
+                string input = ReadTrimmed().ToUpperInvariant();
 
                 if (input == "Y" || input == "YES")
                 {
@@ -130,6 +160,12 @@ namespace BankManager.UI
 
                 ConsoleUI.ShowError("Please answer Y or N.");
             }
+        }
+
+        // ACCESS: private helper used by every Read method in this class
+        private static string ReadTrimmed()
+        {
+            return (Console.ReadLine() ?? string.Empty).Trim();
         }
     }
 }
