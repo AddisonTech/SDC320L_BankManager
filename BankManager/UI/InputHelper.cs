@@ -1,8 +1,8 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: InputHelper reads and validates everything the user types. It
  *          keeps asking until it gets a usable value, so the rest of the

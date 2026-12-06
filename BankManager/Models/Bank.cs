@@ -1,13 +1,13 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: Bank is the top-level container for the application. It is
  *          composed of Customers, hands out new customer IDs and account
- *          numbers, and finds customers by ID. In Week 4 the SQLite
- *          repository will build the Bank from the database.
+ *          numbers, and finds customers by ID. At startup the SQLite
+ *          repository builds the Bank from the database.
  */
 
 namespace BankManager.Models
@@ -31,8 +31,9 @@ namespace BankManager.Models
             Name = name;
         }
 
-        // CONSTRUCTOR 2: a bank that starts with existing customers (sample
-        // data now, the database in Week 4). Chains to constructor 1.
+        // CONSTRUCTOR 2: a bank that starts with existing customers, used by
+        // the SQLite repository when it loads the database. Chains to
+        // constructor 1.
         public Bank(string name, IEnumerable<Customer> existingCustomers)
             : this(name)
         {
@@ -49,6 +50,18 @@ namespace BankManager.Models
             Customer customer = new Customer(nextId, firstName, lastName, phone, email, address);
             AddCustomer(customer);
             return customer;
+        }
+
+        // Removes a customer who has no open accounts. Returns false if the
+        // customer was not found or still has accounts.
+        public bool RemoveCustomer(int customerId)
+        {
+            Customer? customer = FindCustomer(customerId);
+            if (customer == null || customer.Accounts.Count > 0)
+            {
+                return false;
+            }
+            return _customers.Remove(customer);
         }
 
         public Customer? FindCustomer(int customerId)

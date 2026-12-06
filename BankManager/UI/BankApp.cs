@@ -1,14 +1,14 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: BankApp runs the application: the menu loop and one screen per
- *          menu option. It works with the Bank it is given, uses InputHelper
- *          for input and ConsoleUI/TableFormatter for output, and never
- *          changes account data directly; it calls the account and customer
- *          methods that own those rules.
+ *          menu option. It changes the Bank through the account and customer
+ *          methods that own the rules, then saves each change through the
+ *          IBankRepository it was given (SQLite). Every screen maps to one
+ *          CRUD operation, shown as a tag beside it on the menu.
  */
 
 using BankManager.Interfaces;
@@ -19,15 +19,18 @@ namespace BankManager.UI
     public class BankApp
     {
         // ACCESS: private and readonly. Only BankApp's own screens use the
-        // bank, and it can't be swapped out after construction.
+        // bank and the repository, and neither can be swapped out after
+        // construction.
         private readonly Bank _bank;
+        private readonly IBankRepository _repository;
 
-        // CONSTRUCTOR: the bank is passed in instead of created here, so
-        // Week 4 can hand in a bank loaded from SQLite with no change to
-        // this class.
-        public BankApp(Bank bank)
+        // CONSTRUCTOR: both objects are passed in instead of created here.
+        // INTERFACE + ABSTRACTION: the parameter is IBankRepository, not
+        // SqliteBankRepository, so this class never touches SQL.
+        public BankApp(Bank bank, IBankRepository repository)
         {
             _bank = bank ?? throw new ArgumentNullException(nameof(bank));
+            _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         }
 
         // ACCESS: Run is the only public member. Everything below is private
@@ -37,26 +40,31 @@ namespace BankManager.UI
             ConsoleUI.ClearScreen();
             ConsoleUI.ShowHeader();
             ConsoleUI.ShowWelcome();
+            ShowStartupStatus();
+            Console.WriteLine();
 
             bool running = true;
             while (running)
             {
                 ConsoleUI.ShowMainMenu();
                 string choice = InputHelper.ReadMenuChoice("Select an option",
-                    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+                    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
 
                 switch (choice)
                 {
                     case "1": ShowScreen("All accounts for all customers", () => TableFormatter.PrintAllAccounts(_bank)); break;
                     case "2": ShowScreen("Accounts for one customer", ShowOneCustomer); break;
                     case "3": ShowScreen("Customer directory", () => TableFormatter.PrintCustomerDirectory(_bank)); break;
-                    case "4": ShowScreen("Make a deposit", MakeDeposit); break;
-                    case "5": ShowScreen("Make a withdrawal", MakeWithdrawal); break;
-                    case "6": ShowScreen("Month-end interest and processing", RunMonthEnd); break;
-                    case "7": ShowScreen("Add a new customer", AddCustomer); break;
-                    case "8": ShowScreen("Update customer information", UpdateCustomer); break;
-                    case "9": ShowScreen("Open a new account", OpenAccount); break;
-                    case "10": ShowScreen("Close an account", CloseAccount); break;
+                    case "4": ShowScreen("Transaction history", ShowTransactionHistory); break;
+                    case "5": ShowScreen("Make a deposit", MakeDeposit); break;
+                    case "6": ShowScreen("Make a withdrawal", MakeWithdrawal); break;
+                    case "7": ShowScreen("Month-end interest and processing", RunMonthEnd); break;
+                    case "8": ShowScreen("Add a new customer", AddCustomer); break;
+                    case "9": ShowScreen("Update customer information", UpdateCustomer); break;
+                    case "10": ShowScreen("Open a new account", OpenAccount); break;
+                    case "11": ShowScreen("Close an account", CloseAccount); break;
+                    case "12": ShowScreen("Remove a customer", RemoveCustomer); break;
+                    case "13": ShowScreen("Database information", ShowDatabaseInfo); break;
                     case "Q": running = false; break;
                 }
             }
@@ -74,6 +82,19 @@ namespace BankManager.UI
             ConsoleUI.Pause();
             ConsoleUI.ClearScreen();
             ConsoleUI.ShowHeader();
+        }
+
+        // Tells the user whether this run created the database or loaded it
+        private void ShowStartupStatus()
+        {
+            string file = Path.GetFileName(_repository.DatabasePath);
+            int accounts = _bank.Customers.Sum(c => c.Accounts.Count);
+
+            if (_repository.CreatedNewDatabase)
+            {
+                ConsoleUI.ShowSuccess($"Created a new SQLite database ({file}) and loaded the sample data.");
+            }
+            ConsoleUI.ShowDatabase($"Loaded {_bank.Customers.Count} customers and {accounts} accounts from {file}.");
         }
 
         private void ShowOneCustomer()
@@ -109,7 +130,15 @@ namespace BankManager.UI
 
             // INTERFACE: the screen works through ITransactable
             ITransactable target = account;
-            ShowResult(target.Deposit(amount.Value));
+            TransactionResult result = target.Deposit(amount.Value);
+            ShowResult(result);
+
+            // UPDATE: save the new balance and log the deposit
+            if (result.Success)
+            {
+                Save(() => _repository.RecordTransaction(account, "Deposit", amount.Value, 0m),
+                     "UPDATE Accounts (new balance), INSERT Transactions (deposit).");
+            }
         }
 
         private void MakeWithdrawal()
@@ -148,7 +177,16 @@ namespace BankManager.UI
                 return;
             }
 
-            ShowResult(target.Withdraw(amount.Value));
+            TransactionResult result = target.Withdraw(amount.Value);
+            ShowResult(result);
+
+            // UPDATE: save the new balance (and the Savings withdrawal count)
+            // and log the withdrawal with any fee or penalty
+            if (result.Success)
+            {
+                Save(() => _repository.RecordTransaction(account, "Withdrawal", -amount.Value, result.FeeCharged),
+                     "UPDATE Accounts (new balance), INSERT Transactions (withdrawal).");
+            }
         }
 
         private void RunMonthEnd()
@@ -168,6 +206,7 @@ namespace BankManager.UI
             ConsoleUI.Line('-');
 
             int processed = 0;
+            int saved = 0;
             decimal fees = 0m;
             foreach (Customer customer in _bank.Customers)
             {
@@ -177,15 +216,25 @@ namespace BankManager.UI
                     // Each account type supplies its own version (fee for
                     // Checking, interest for Savings and CD), and this loop
                     // runs them all without knowing which type each one is.
+                    decimal before = account.Balance;
                     TransactionResult result = account.ProcessMonthEnd();
                     fees += result.FeeCharged;
                     processed++;
                     Console.WriteLine(string.Format(row, customer.FullName, account.AccountNumber, account.AccountType, result.Message));
+
+                    // UPDATE: save each account's new balance and log it
+                    decimal change = account.Balance - before;
+                    string type = change > 0 ? "Interest" : change < 0 ? "Monthly fee" : "Fee waived";
+                    if (Save(() => _repository.RecordTransaction(account, type, change, 0m), null))
+                    {
+                        saved++;
+                    }
                 }
             }
 
             ConsoleUI.Line('-');
             ConsoleUI.ShowSuccess($"Month-end complete for {processed} accounts. Monthly fees charged: {fees:C}");
+            ConsoleUI.ShowDatabase($"UPDATE Accounts and INSERT Transactions for {saved} of {processed} accounts.");
         }
 
         private void AddCustomer()
@@ -223,8 +272,17 @@ namespace BankManager.UI
             }
 
             Customer customer = _bank.AddNewCustomer(first, last, phone, email, address);
+
+            // CREATE: insert the customer row. If the save fails, take the
+            // customer back out so the screen and the database still match.
             Console.WriteLine();
+            if (!Save(() => _repository.AddCustomer(customer), null))
+            {
+                _bank.RemoveCustomer(customer.CustomerId);
+                return;
+            }
             ConsoleUI.ShowSuccess($"Added customer #{customer.CustomerId} {customer.FullName}.");
+            ConsoleUI.ShowDatabase("INSERT INTO Customers.");
             Console.WriteLine();
 
             if (InputHelper.ReadYesNo($"Open an account for {customer.FirstName} now?"))
@@ -268,9 +326,20 @@ namespace BankManager.UI
 
             // ACCESS: the customer's properties have private setters, so this
             // method is the only way to change them
+            // Kept so the change can be undone if the database save fails
+            (string, string, string, string, Address) previous =
+                (customer.FirstName, customer.LastName, customer.Phone, customer.Email, customer.MailingAddress);
             customer.UpdateDetails(first, last, phone, email, updated);
+
+            // UPDATE: write the changed details to the Customers row
             Console.WriteLine();
+            if (!Save(() => _repository.UpdateCustomer(customer), null))
+            {
+                customer.UpdateDetails(previous.Item1, previous.Item2, previous.Item3, previous.Item4, previous.Item5);
+                return;
+            }
             ConsoleUI.ShowSuccess($"Customer #{customer.CustomerId} updated.");
+            ConsoleUI.ShowDatabase("UPDATE Customers.");
             Console.WriteLine();
             TableFormatter.PrintCustomerCard(customer);
         }
@@ -366,9 +435,17 @@ namespace BankManager.UI
             };
 
             customer.AddAccount(account);
+
+            // CREATE: insert the account row and its opening deposit row
             Console.WriteLine();
+            if (!Save(() => _repository.AddAccount(account, customer.CustomerId), null))
+            {
+                customer.RemoveAccount(account.AccountNumber);
+                return;
+            }
             ConsoleUI.ShowSuccess($"Opened {account.AccountType} account {account.AccountNumber} for {customer.FullName}. Balance: {account.FormattedBalance}");
             Console.WriteLine($"    Terms: {account.GetFeatureSummary()}");
+            ConsoleUI.ShowDatabase("INSERT INTO Accounts, INSERT INTO Transactions (opening deposit).");
         }
 
         private void CloseAccount()
@@ -402,9 +479,86 @@ namespace BankManager.UI
                 return;
             }
 
-            customer.RemoveAccount(account.AccountNumber);
+            // DELETE: remove the row from the database first, then from the
+            // customer, so a failed delete leaves both unchanged
             Console.WriteLine();
+            if (!Save(() => _repository.DeleteAccount(account.AccountNumber), null))
+            {
+                return;
+            }
+            customer.RemoveAccount(account.AccountNumber);
             ConsoleUI.ShowSuccess($"Closed {account.AccountNumber}. {payout:C} paid out. {customer.FullName} now has {customer.Accounts.Count} account(s).");
+            ConsoleUI.ShowDatabase("DELETE FROM Accounts. Its transaction history was removed by ON DELETE CASCADE.");
+        }
+
+        private void RemoveCustomer()
+        {
+            Customer? customer = PickCustomer();
+            if (customer == null)
+            {
+                return;
+            }
+
+            Console.WriteLine();
+            TableFormatter.PrintCustomerCard(customer);
+
+            // A customer with open accounts can't be removed. The database
+            // enforces this too through the Accounts foreign key.
+            if (customer.Accounts.Count > 0)
+            {
+                ConsoleUI.ShowError($"{customer.FullName} still has {customer.Accounts.Count} open account(s). Close them first with option 11.");
+                return;
+            }
+
+            if (!InputHelper.ReadYesNo($"Remove customer #{customer.CustomerId} {customer.FullName} permanently?"))
+            {
+                ConsoleUI.ShowWarning("Customer not removed.");
+                return;
+            }
+
+            // DELETE: database first, then the in-memory bank
+            Console.WriteLine();
+            if (!Save(() => _repository.DeleteCustomer(customer.CustomerId), null))
+            {
+                return;
+            }
+            _bank.RemoveCustomer(customer.CustomerId);
+            ConsoleUI.ShowSuccess($"Removed customer #{customer.CustomerId} {customer.FullName}.");
+            ConsoleUI.ShowDatabase("DELETE FROM Customers.");
+        }
+
+        // READ: an account's full history, straight from the Transactions table
+        private void ShowTransactionHistory()
+        {
+            (Customer, Account)? pick = PickCustomerAndAccount();
+            if (pick == null)
+            {
+                return;
+            }
+            Account account = pick.Value.Item2;
+
+            IReadOnlyList<TransactionRecord> records = _repository.GetTransactions(account.AccountNumber);
+            ConsoleUI.ShowSectionTitle($"History for {account.AccountNumber} ({account.AccountType}, {pick.Value.Item1.FullName})");
+            TableFormatter.PrintTransactions(records);
+            ConsoleUI.Line('-');
+            Console.WriteLine($"  {records.Count} transactions. Current balance: {account.FormattedBalance}");
+            ConsoleUI.ShowDatabase($"SELECT FROM Transactions WHERE AccountNumber = '{account.AccountNumber}'.");
+        }
+
+        // READ: where the data lives, how much is in each table, and the
+        // latest activity across every account
+        private void ShowDatabaseInfo()
+        {
+            FileInfo file = new FileInfo(_repository.DatabasePath);
+            Console.WriteLine($"  Database file:   {file.FullName}");
+            Console.WriteLine($"  File size:       {file.Length / 1024.0:N1} KB");
+            Console.WriteLine($"  SQLite version:  {_repository.GetSqliteVersion()}");
+            Console.WriteLine("  Tables:          Customers, Accounts, Transactions (foreign keys on)");
+            Console.WriteLine();
+            TableFormatter.PrintTableCounts(_repository.GetTableCounts());
+
+            ConsoleUI.ShowSectionTitle("Most recent activity (last 8 transactions)");
+            TableFormatter.PrintTransactions(_repository.GetRecentTransactions(8));
         }
 
         // Asks for a customer ID until it matches a customer or the user cancels
@@ -451,6 +605,28 @@ namespace BankManager.UI
 
             int? pick = InputHelper.ReadIntInRange("Pick an account", 1, customer.Accounts.Count);
             return pick == null ? null : (customer, customer.Accounts[pick.Value - 1]);
+        }
+
+        // Runs one repository call. On success it shows which SQL ran; on any
+        // database error it shows the reason and returns false so the screen
+        // can undo its in-memory change. This is the one place the app
+        // catches database errors, so a failed save never crashes the menu.
+        private static bool Save(Action save, string? databaseMessage)
+        {
+            try
+            {
+                save();
+                if (databaseMessage != null)
+                {
+                    ConsoleUI.ShowDatabase(databaseMessage);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ConsoleUI.ShowError($"Database error: {ex.Message} The change was not saved.");
+                return false;
+            }
         }
 
         // ACCESS: private static. It doesn't use any BankApp data.

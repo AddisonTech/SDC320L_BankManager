@@ -1,8 +1,8 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: CheckingAccount is a concrete class derived from the abstract
  *          Account class. It adds an overdraft limit, an overdraft fee, and
@@ -31,7 +31,7 @@ namespace BankManager.Models
         public decimal FeeWaiverBalance { get; }
 
         // CONSTRUCTOR 1 (full): sets every value. Used when an existing
-        // account is loaded (sample data now, the database in Week 4).
+        // account is loaded from the SQLite database.
         // ": base(...)" passes the shared values up to Account's constructor.
         public CheckingAccount(string accountNumber, decimal balance, DateTime dateOpened,
                                decimal overdraftLimit, decimal monthlyFee, decimal feeWaiverBalance)

@@ -1,8 +1,8 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: ConsoleUI handles every fixed message the user sees: the
  *          project header, the welcome and instructions, the main menu,
@@ -19,7 +19,7 @@ namespace BankManager.UI
         public static void ShowHeader()
         {
             Line('=');
-            Center("SDC320L COURSE PROJECT  |  WEEK 3  |  Abstraction, Constructors, and Access Specifiers");
+            Center("SDC320L COURSE PROJECT  |  WEEK 4  |  Database Interactions (SQLite)");
             Center("Cedar Ledger Bank Account Manager");
             Center("Developed by Addison Smith (addsmi1720)");
             Line('=');
@@ -37,6 +37,10 @@ namespace BankManager.UI
             Console.WriteLine("    - You will see any fee, penalty, or payout before you confirm with Y.");
             Console.WriteLine("    - When updating a customer, press Enter to keep the value in [brackets].");
             Console.WriteLine("    - Anywhere else, press Enter on a blank prompt to cancel.");
+            Console.WriteLine("    - Every change is saved to the SQLite database right away, so it is still");
+            Console.WriteLine("      there the next time you open the application.");
+            Console.WriteLine("    - The tag beside each menu option shows its database operation:");
+            Console.WriteLine("      Create, Read, Update, or Delete.");
             Console.WriteLine("    - Type Q (or Quit / Exit) at the menu to close the application.");
             Console.WriteLine();
         }
@@ -47,18 +51,22 @@ namespace BankManager.UI
             Console.WriteLine("  MAIN MENU");
             Line('-');
             Console.WriteLine("    VIEW");
-            Console.WriteLine("    [1]  View all accounts for all customers");
-            Console.WriteLine("    [2]  View accounts for one customer");
-            Console.WriteLine("    [3]  View customer directory");
+            MenuItem("1", "View all accounts for all customers", "Read");
+            MenuItem("2", "View accounts for one customer", "Read");
+            MenuItem("3", "View customer directory", "Read");
+            MenuItem("4", "View an account's transaction history", "Read");
             Console.WriteLine("    TRANSACTIONS");
-            Console.WriteLine("    [4]  Make a deposit");
-            Console.WriteLine("    [5]  Make a withdrawal");
-            Console.WriteLine("    [6]  Month-end interest and processing");
+            MenuItem("5", "Make a deposit", "Update");
+            MenuItem("6", "Make a withdrawal", "Update");
+            MenuItem("7", "Month-end interest and processing", "Update");
             Console.WriteLine("    CUSTOMERS AND ACCOUNTS");
-            Console.WriteLine("    [7]  Add a new customer");
-            Console.WriteLine("    [8]  Update customer information");
-            Console.WriteLine("    [9]  Open a new account");
-            Console.WriteLine("    [10] Close an account");
+            MenuItem("8", "Add a new customer", "Create");
+            MenuItem("9", "Update customer information", "Update");
+            MenuItem("10", "Open a new account", "Create");
+            MenuItem("11", "Close an account", "Delete");
+            MenuItem("12", "Remove a customer", "Delete");
+            Console.WriteLine("    DATABASE");
+            MenuItem("13", "View database information", "Read");
             Console.WriteLine();
             Console.WriteLine("    [Q]  Quit");
             Line('-');
@@ -84,6 +92,13 @@ namespace BankManager.UI
         public static void ShowSuccess(string message)
         {
             WriteColor($"  + {message}", ConsoleColor.Green);
+        }
+
+        // Shows which SQL statements just ran, so each screen makes its
+        // database work visible
+        public static void ShowDatabase(string message)
+        {
+            WriteColor($"  > Database: {message}", ConsoleColor.Cyan);
         }
 
         public static void ShowGoodbye()
@@ -117,6 +132,11 @@ namespace BankManager.UI
         }
 
         // ACCESS: private helpers, only used inside this class
+        private static void MenuItem(string key, string text, string operation)
+        {
+            Console.WriteLine($"    {"[" + key + "]",-5}{text,-44}({operation})");
+        }
+
         private static void Center(string text)
         {
             int pad = Math.Max(0, (Width - text.Length) / 2);

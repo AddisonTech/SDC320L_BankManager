@@ -1,20 +1,22 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
- * Purpose: SampleData builds the starting set of customers and accounts
- *          with realistic values. It stands in for the SQLite database
- *          until Week 4. Existing accounts are built with each class's full
- *          constructor, the same way the database will load them.
+ * Purpose: SampleData holds the realistic starting data that seeds the
+ *          SQLite database the first time the application runs: four
+ *          customers, nine accounts, and recent transaction history for
+ *          each account. After that first run everything comes from the
+ *          database instead.
  */
 
+using System.Globalization;
 using BankManager.Models;
 
 namespace BankManager.Data
 {
-    // ACCESS: static class. It only hands out a starting Bank, so it never
+    // ACCESS: static class. It only hands out starting data, so it never
     // needs to be instantiated.
     public static class SampleData
     {
@@ -46,6 +48,71 @@ namespace BankManager.Data
 
             // CONSTRUCTORS: the Bank constructor that takes existing customers
             return new Bank("Cedar Ledger Bank", new[] { marcus, elena, darnell, june });
+        }
+
+        // Recent activity for the Transactions table. Amounts are signed
+        // (money in is positive). The first row of each account is worked out
+        // here so every history adds up exactly to the account's balance:
+        // a "Balance forward" row from 10/31/2026 for accounts with recent
+        // activity, or the "Opening deposit" for CDs.
+        public static IReadOnlyList<TransactionRecord> CreateHistory(Bank bank)
+        {
+            var activity = new (string Account, string PostedAt, string Type, decimal Amount)[]
+            {
+                ("CHK-100245", "2026-11-02 08:14:00", "Deposit",     2450.00m),
+                ("CHK-100245", "2026-11-05 10:32:00", "Withdrawal", -1375.00m),
+                ("CHK-100245", "2026-11-18 16:47:00", "Withdrawal",  -212.48m),
+                ("SAV-200318", "2026-11-30 23:59:00", "Interest",      52.06m),
+                ("SAV-200318", "2026-12-03 12:05:00", "Withdrawal",  -500.00m),
+
+                ("CHK-100391", "2026-11-07 09:01:00", "Deposit",     1180.00m),
+                ("CHK-100391", "2026-11-12 14:22:00", "Withdrawal",  -845.00m),
+                ("CHK-100391", "2026-11-26 18:40:00", "Withdrawal",   -96.35m),
+                ("CHK-100391", "2026-11-30 23:59:00", "Monthly fee",  -12.00m),
+                ("SAV-200455", "2026-11-30 23:59:00", "Interest",      12.04m),
+                ("SAV-200455", "2026-12-01 09:15:00", "Withdrawal",   -40.00m),
+                ("SAV-200455", "2026-12-02 11:30:00", "Withdrawal",   -25.00m),
+                ("SAV-200455", "2026-12-02 17:45:00", "Withdrawal",   -60.00m),
+                ("SAV-200455", "2026-12-03 13:10:00", "Withdrawal",   -20.00m),
+                ("SAV-200455", "2026-12-04 08:55:00", "Withdrawal",   -35.00m),
+                ("SAV-200455", "2026-12-05 15:20:00", "Withdrawal",   -50.00m),
+
+                ("CHK-100512", "2026-11-03 07:58:00", "Deposit",     3200.00m),
+                ("CHK-100512", "2026-11-15 11:12:00", "Withdrawal", -1850.00m),
+                ("CHK-100512", "2026-11-22 19:03:00", "Withdrawal",  -418.27m),
+
+                ("SAV-200602", "2026-11-30 23:59:00", "Interest",     177.87m),
+                ("SAV-200602", "2026-12-01 10:40:00", "Withdrawal", -1200.00m),
+                ("SAV-200602", "2026-12-04 14:18:00", "Withdrawal",  -300.00m),
+            };
+
+            List<TransactionRecord> history = new List<TransactionRecord>();
+            foreach (Account account in bank.Customers.SelectMany(c => c.Accounts))
+            {
+                var rows = activity.Where(a => a.Account == account.AccountNumber).ToList();
+                decimal running = account.Balance - rows.Sum(r => r.Amount);
+
+                if (rows.Count == 0)
+                {
+                    history.Add(new TransactionRecord(0, account.AccountNumber, account.DateOpened.AddHours(9),
+                                                      "Opening deposit", running, 0m, running));
+                }
+                else
+                {
+                    history.Add(new TransactionRecord(0, account.AccountNumber, new DateTime(2026, 10, 31, 23, 59, 59),
+                                                      "Balance forward", running, 0m, running));
+                }
+
+                foreach (var row in rows)
+                {
+                    running += row.Amount;
+                    DateTime posted = DateTime.ParseExact(row.PostedAt, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                    history.Add(new TransactionRecord(0, account.AccountNumber, posted, row.Type, row.Amount, 0m, running));
+                }
+            }
+
+            // Saved in date order so the TransactionId order matches time order
+            return history.OrderBy(h => h.PostedAt).ToList();
         }
     }
 }

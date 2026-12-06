@@ -1,8 +1,8 @@
 /*
  * Name:    Addison Smith (addsmi1720)
- * Date:    11/29/2026
+ * Date:    12/06/2026
  * Course:  SDC320L Advanced Object-Oriented Programming Using C# Lab
- * Project: Cedar Ledger Bank Account Manager - Week 3
+ * Project: Cedar Ledger Bank Account Manager - Week 4
  *
  * Purpose: TableFormatter turns customers and accounts into fixed-width
  *          tables so every list in the application lines up the same way.
@@ -124,6 +124,46 @@ namespace BankManager.UI
             ConsoleUI.Line('-');
             Console.WriteLine($"  {count} interest-bearing accounts. Interest due this month: {total.ToString("C", Usd)}");
             Console.WriteLine("  Checking accounts do not earn interest and are not listed.");
+        }
+
+        // Transaction rows read from the database. Fee shows only when one
+        // was charged; the balance column is the balance after that row.
+        public static void PrintTransactions(IReadOnlyList<TransactionRecord> records)
+        {
+            string row = "  {0,-5} {1,-16}  {2,-11} {3,-16} {4,13} {5,9} {6,14}";
+            Console.WriteLine(string.Format(row, "ID", "Posted", "Account #", "Type", "Amount", "Fee", "Balance after"));
+            ConsoleUI.Line('-');
+
+            foreach (TransactionRecord r in records)
+            {
+                string amount = r.Amount > 0 ? "+" + r.Amount.ToString("C", Usd) : r.Amount.ToString("C", Usd);
+                string fee = r.Fee > 0 ? r.Fee.ToString("C", Usd) : "";
+                Console.WriteLine(string.Format(row,
+                    r.TransactionId,
+                    r.PostedAt.ToString("MM/dd/yyyy HH:mm", Usd),
+                    r.AccountNumber,
+                    r.Type,
+                    amount,
+                    fee,
+                    r.BalanceAfter.ToString("C", Usd)));
+            }
+
+            if (records.Count == 0)
+            {
+                Console.WriteLine("  No transactions on record.");
+            }
+        }
+
+        // One row per database table with its row count
+        public static void PrintTableCounts(IReadOnlyList<(string Table, int Rows)> counts)
+        {
+            string row = "  {0,-16} {1,8}";
+            Console.WriteLine(string.Format(row, "Table", "Rows"));
+            ConsoleUI.Line('-');
+            foreach ((string table, int rows) in counts)
+            {
+                Console.WriteLine(string.Format(row, table, rows));
+            }
         }
 
         private static void PrintAccountHeader()
